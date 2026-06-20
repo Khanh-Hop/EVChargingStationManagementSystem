@@ -40,7 +40,7 @@ public class BookingController : ControllerBase
     }
 
     [HttpGet]
-    [Authorize]
+    [Authorize(Roles = "Admin,CSStaff")]
     public async Task<ActionResult<IEnumerable<Booking>>> GetAllBookings()
     {
         var bookings = await _bookingService.GetAllBookingsAsync();
@@ -141,23 +141,32 @@ public async Task<IActionResult> CreateBooking([FromBody] CreateBookingRequestDt
         // Map từ DTO frontend sang CreateBookingRequest của service
         var bookingRequest = new EVChargingStation.BookingService.Services.CreateBookingRequest
         {
-            UserId = userId.Value, // Tự động lấy từ token
+            UserId = userId.Value,
             StationId = request.StationId,
-            ChargingPointId = null, // Hoặc null nếu bạn muốn
+            ChargingPointId = request.ChargingPointId,
             StartTime = request.StartTime,
             EndTime = request.EndTime
         };
 
-        var result = await _bookingService.CreateBookingAsync(bookingRequest);
-        return Ok(result);
+            var result = await _bookingService.CreateBookingAsync(bookingRequest);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Conflict when creating booking");
+            return Conflict(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            _logger.LogWarning(ex, "Invalid argument when creating booking");
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error creating booking");
+            return StatusCode(500, new { message = "An internal error occurred." });
+        }
     }
-    catch (Exception ex)
-    {
-        _logger.LogError(ex, "Error creating booking");
-        return BadRequest(new { message = ex.InnerException?.Message ?? ex.Message });
-    }
-}
-
 
   [HttpPut("{id}")]
 [Authorize(Roles = "Admin,CSStaff")]
@@ -171,14 +180,18 @@ public async Task<ActionResult<Booking>> UpdateBooking(int id, UpdateBookingRequ
         
         return Ok(booking);
     }
+    catch (InvalidOperationException ex)
+    {
+        return Conflict(new { message = ex.Message });
+    }
     catch (ArgumentException ex)
     {
-        return NotFound(ex.Message);
+        return BadRequest(new { message = ex.Message });
     }
     catch (Exception ex)
     {
         _logger.LogError(ex, "Error updating booking {Id}", id);
-        return BadRequest(ex.Message);
+        return StatusCode(500, new { message = "An internal error occurred." });
     }
 }
 
@@ -209,7 +222,7 @@ public async Task<ActionResult<Booking>> UpdateBooking(int id, UpdateBookingRequ
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(ex.Message);
+            return Conflict(new { message = ex.Message });
         }
     }
 
@@ -229,7 +242,7 @@ public async Task<ActionResult<Booking>> UpdateBooking(int id, UpdateBookingRequ
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(ex.Message);
+            return Conflict(new { message = ex.Message });
         }
     }
 
@@ -249,7 +262,7 @@ public async Task<ActionResult<Booking>> UpdateBooking(int id, UpdateBookingRequ
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(ex.Message);
+            return Conflict(new { message = ex.Message });
         }
     }
 
@@ -268,6 +281,7 @@ public async Task<ActionResult<Booking>> UpdateBooking(int id, UpdateBookingRequ
 public class CreateBookingRequestDto
 {
     public int StationId { get; set; }
+    public int? ChargingPointId { get; set; }
     public DateTime StartTime { get; set; }
-    public DateTime EndTime { get; set; }
+    public DateTime? EndTime { get; set; }
 }
